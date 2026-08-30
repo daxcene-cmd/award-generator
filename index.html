@@ -1,0 +1,1639 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>获奖名单配置工具</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { background: #0f0f0f; color: #e5e5e5; font-family: 'PingFang SC', -apple-system, sans-serif; }
+
+    /* ── 滚动条 ── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #1a1a1a; }
+    ::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }
+
+    /* ── 卡片容器 ── */
+    .card { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 12px; padding: 24px; }
+    .section-title { font-size: 13px; font-weight: 600; color: #666; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 12px; }
+
+    /* ── 输入框 ── */
+    input[type="text"], input[type="color"], textarea, select {
+      background: #0f0f0f; border: 1px solid #333; border-radius: 8px;
+      color: #e5e5e5; padding: 8px 12px; outline: none; transition: border-color 0.2s;
+      font-family: inherit;
+    }
+    input[type="text"]:focus, textarea:focus { border-color: #FF6633; }
+    textarea { resize: vertical; min-height: 80px; line-height: 1.6; }
+    input[type="color"] { padding: 2px 4px; width: 44px; height: 36px; cursor: pointer; }
+
+    /* ── 按钮 ── */
+    .btn { border: none; border-radius: 8px; padding: 9px 18px; font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity 0.2s; }
+    .btn:hover { opacity: 0.85; }
+    .btn-primary { background: #FF6633; color: #fff; }
+    .btn-secondary { background: #2a2a2a; color: #ccc; border: 1px solid #333; }
+    .btn-danger { background: #3a1010; color: #ff6b6b; border: 1px solid #5a2020; }
+    .btn-sm { padding: 5px 12px; font-size: 12px; }
+
+    /* ── 素材 URL 输入区 ── */
+    .media-input-row { display: flex; align-items: center; gap: 8px; }
+    .media-url-input { flex: 1; font-size: 12px; }
+    .media-status { font-size: 12px; white-space: nowrap; }
+    .media-status.ok { color: #4ade80; }
+    .media-status.empty { color: #555; }
+
+    /* ── 照片上传区 ── */
+    .photo-col { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .photo-hex-wrap {
+      width: 110px; height: 127px; position: relative; flex-shrink: 0;
+    }
+    .photo-hex-wrap:hover .photo-hex-overlay { opacity: 1; }
+    .photo-hex-clip {
+      width: 110px; height: 127px;
+      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+      background: #222;
+    }
+    .photo-hex-inner {
+      width: 110px; height: 127px; overflow: hidden; position: relative;
+    }
+    .photo-hex-inner img {
+      display: block;
+      /* 尺寸和位置由 applyPhotoTransformToPreview 通过内联样式动态设置，不在此固定 */
+    }
+    .photo-hex-placeholder {
+      width: 110px; height: 127px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 4px;
+      color: #555; font-size: 11px; position: absolute; top: 0; left: 0;
+      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+      background: #1e1e1e; border: 2px dashed #333;
+      pointer-events: none;
+    }
+    .photo-hex-overlay {
+      position: absolute; top: 0; left: 0; width: 110px; height: 127px;
+      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+      background: rgba(255,102,51,0.6); opacity: 0; transition: opacity 0.2s;
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-size: 11px; font-weight: 500; gap: 4px;
+      pointer-events: none; cursor: pointer;
+    }
+    .photo-hex-wrap input[type="file"] { display: none; }
+    /* 上传按钮 */
+    .photo-upload-btn {
+      width: 110px; padding: 5px 0; background: #2a2a2a; border: 1px solid #333;
+      border-radius: 6px; color: #aaa; font-size: 11px; text-align: center;
+      cursor: pointer; transition: background 0.2s;
+    }
+    .photo-upload-btn:hover { background: #333; color: #fff; }
+
+    /* ── 照片编辑器蒙层 ── */
+    #photo-editor-overlay {
+      display: none; position: fixed; inset: 0; z-index: 9999;
+      background: rgba(0,0,0,0.85); backdrop-filter: blur(6px);
+      align-items: center; justify-content: center; flex-direction: column; gap: 20px;
+    }
+    #photo-editor-overlay.active { display: flex; }
+    #photo-editor-title {
+      color: #fff; font-size: 15px; font-weight: 600;
+      display: flex; align-items: center; gap: 12px;
+    }
+    #photo-editor-hint { font-size: 12px; color: #888; font-weight: 400; }
+    #photo-editor-body {
+      display: flex; align-items: flex-start; gap: 24px;
+    }
+    /* 画布区 */
+    #photo-editor-canvas-wrap {
+      position: relative; border-radius: 12px; overflow: hidden;
+      border: 1.5px solid #444;
+      cursor: grab; user-select: none;
+    }
+    #photo-editor-canvas-wrap.dragging { cursor: grabbing; }
+    #photo-editor-canvas { display: block; }
+    /* 右侧面板 */
+    #photo-editor-panel {
+      width: 160px; display: flex; flex-direction: column; gap: 16px;
+    }
+    .editor-panel-section { display: flex; flex-direction: column; gap: 8px; }
+    .editor-panel-label { font-size: 12px; color: #666; }
+    .editor-panel-value { font-size: 13px; color: #ccc; font-weight: 500; }
+    /* 六边形预览 */
+    #photo-editor-hex-preview {
+      width: 110px; height: 127px; overflow: hidden;
+      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+      background: #222; flex-shrink: 0;
+    }
+    #photo-editor-hex-preview canvas { display: block; }
+    /* 缩放滑块 */
+    input[type="range"].editor-scale-slider {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 4px; border-radius: 2px;
+      background: #333; outline: none; border: none; padding: 0; cursor: pointer;
+    }
+    input[type="range"].editor-scale-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 14px; height: 14px;
+      border-radius: 50%; background: #FF6633; cursor: pointer;
+    }
+    /* 底部按钮 */
+    #photo-editor-actions { display: flex; gap: 12px; }
+    #photo-editor-actions button { flex: 1; }
+
+    /* ── 获奖者行 ── */
+    .awardee-row { background: #111; border: 1px solid #2a2a2a; border-radius: 10px; padding: 16px; }
+
+    /* ── 奖项块 ── */
+    .award-block { border: 1px solid #2a2a2a; border-radius: 12px; overflow: hidden; }
+    .award-block-header { background: #111; padding: 16px 20px; display: flex; align-items: center; gap: 12px; }
+    .award-block-body { padding: 20px; }
+
+    /* ── 生成按钮区 ── */
+    #generate-area { position: sticky; bottom: 0; background: #0f0f0f; border-top: 1px solid #2a2a2a; padding: 16px 32px; z-index: 10; }
+
+    /* ── label ── */
+    label { font-size: 13px; color: #888; display: block; margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+
+<!-- ══ 照片编辑器蒙层 ══ -->
+<div id="photo-editor-overlay">
+  <div id="photo-editor-title">
+    调整照片
+    <span id="photo-editor-hint">拖动平移 · 滚轮/双指缩放</span>
+  </div>
+  <div id="photo-editor-body">
+    <!-- 主画布 -->
+    <div id="photo-editor-canvas-wrap">
+      <canvas id="photo-editor-canvas" width="400" height="460"></canvas>
+    </div>
+    <!-- 右侧面板 -->
+    <div id="photo-editor-panel">
+      <div class="editor-panel-section">
+        <div class="editor-panel-label">六边形预览</div>
+        <div id="photo-editor-hex-preview">
+          <canvas id="photo-editor-preview-canvas" width="110" height="127"></canvas>
+        </div>
+      </div>
+      <div class="editor-panel-section">
+        <div class="editor-panel-label">缩放  <span id="editor-scale-val" class="editor-panel-value">1.0×</span></div>
+        <input type="range" class="editor-scale-slider" id="editor-scale-slider"
+          min="-100" max="100" step="1" value="0"
+          oninput="editorOnScaleSlider(this.value)" />
+      </div>
+      <div class="editor-panel-section">
+        <div class="editor-panel-label">偏移</div>
+        <div class="editor-panel-value" id="editor-offset-val">X: 0  Y: 0</div>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="editorReset()">重置</button>
+    </div>
+  </div>
+  <div id="photo-editor-actions">
+    <button class="btn btn-secondary" onclick="editorCancel()">取消</button>
+    <button class="btn btn-primary" onclick="editorConfirm()">确认</button>
+  </div>
+</div>
+
+<!-- ══ 顶部标题栏 ══ -->
+<div class="sticky top-0 z-20 bg-[#0f0f0f] border-b border-[#2a2a2a] px-8 py-4 flex items-center justify-between">
+  <div>
+    <h1 class="text-lg font-semibold text-white">获奖名单配置工具</h1>
+    <p class="text-xs text-gray-500 mt-0.5">填写完成后点击「生成 HTML」下载最新展示页 · <span id="save-status">内容自动保存到本地</span></p>
+  </div>
+  <div class="flex items-center gap-3">
+    <button class="btn btn-secondary px-4 py-2 text-sm" onclick="clearAndReset()" title="清除所有缓存，重新开始填写（每月换期时使用）">清除缓存 / 重新开始</button>
+    <button class="btn btn-primary px-6 py-2.5 text-base" onclick="generateHTML()">生成 HTML</button>
+  </div>
+</div>
+
+<div class="max-w-4xl mx-auto px-8 py-8 pb-32 space-y-6">
+
+  <!-- ══ 全局信息 ══ -->
+  <div class="card">
+    <div class="section-title">全局信息</div>
+    <div class="grid grid-cols-2 gap-6">
+      <div>
+        <label>月份（显示在获奖名单页标题）</label>
+        <input type="text" id="g-month" class="w-full" placeholder="例：4月" value="4月" />
+      </div>
+      <div>
+        <label>封面期号（如 2026.04 DPUX）</label>
+        <div class="flex gap-2">
+          <input type="text" id="g-issue-date" class="flex-1" placeholder="2026.04" value="2026.04" />
+          <input type="text" id="g-issue-team" class="w-24" placeholder="DPUX" value="DPUX" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ 项目素材 ══ -->
+  <div class="card">
+    <div class="section-title">项目素材 <span class="text-gray-600 font-normal normal-case" style="letter-spacing:0">已托管到 GitHub Pages，URL 固定无需每次上传 · 可替换为自定义地址</span></div>
+    <div class="grid grid-cols-2 gap-4">
+
+      <div>
+        <label>封面背景图 URL <span id="asset-label-cover" class="media-status"></span></label>
+        <div class="media-input-row">
+          <input type="text" id="asset-url-cover" class="media-url-input" oninput="handleAssetUrlInput('cover', this.value)" />
+          <button class="btn btn-secondary btn-sm" onclick="resetAssetUrl('cover')" title="恢复默认">↺</button>
+        </div>
+      </div>
+
+      <div>
+        <label>获奖名单背景图 URL <span id="asset-label-awardBg" class="media-status"></span></label>
+        <div class="media-input-row">
+          <input type="text" id="asset-url-awardBg" class="media-url-input" oninput="handleAssetUrlInput('awardBg', this.value)" />
+          <button class="btn btn-secondary btn-sm" onclick="resetAssetUrl('awardBg')" title="恢复默认">↺</button>
+        </div>
+      </div>
+
+      <div>
+        <label>底部纹理图 URL <span id="asset-label-texture" class="media-status"></span></label>
+        <div class="media-input-row">
+          <input type="text" id="asset-url-texture" class="media-url-input" oninput="handleAssetUrlInput('texture', this.value)" />
+          <button class="btn btn-secondary btn-sm" onclick="resetAssetUrl('texture')" title="恢复默认">↺</button>
+        </div>
+      </div>
+
+      <div>
+        <label>月度贴纸图 URL <span id="asset-label-sticker" class="media-status"></span></label>
+        <div class="media-input-row">
+          <input type="text" id="asset-url-sticker" class="media-url-input" oninput="handleAssetUrlInput('sticker', this.value)" />
+          <button class="btn btn-secondary btn-sm" onclick="resetAssetUrl('sticker')" title="恢复默认">↺</button>
+        </div>
+      </div>
+
+      <div>
+        <label>奖杯视频 URL <span id="asset-label-video" class="media-status"></span></label>
+        <div class="media-input-row">
+          <input type="text" id="asset-url-video" class="media-url-input" oninput="handleAssetUrlInput('video', this.value)" />
+          <button class="btn btn-secondary btn-sm" onclick="resetAssetUrl('video')" title="恢复默认">↺</button>
+        </div>
+      </div>
+
+      <div>
+        <label>背景音乐 URL <span id="asset-label-audio" class="media-status"></span></label>
+        <div class="media-input-row">
+          <input type="text" id="asset-url-audio" class="media-url-input" oninput="handleAssetUrlInput('audio', this.value)" />
+          <button class="btn btn-secondary btn-sm" onclick="resetAssetUrl('audio')" title="恢复默认">↺</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ══ 奖项列表 ══ -->
+  <div>
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-white font-semibold text-base">奖项列表</h2>
+      <button class="btn btn-secondary btn-sm" onclick="addAward()">+ 添加奖项</button>
+    </div>
+    <div id="awards-container" class="space-y-4"></div>
+  </div>
+
+</div>
+
+<!-- ══ 底部生成按钮 ══ -->
+<div id="generate-area" class="flex items-center justify-between">
+  <p class="text-sm text-gray-500">公共素材通过 URL 加载，获奖者照片会内嵌到 HTML，可直接发给同学点击查看 ✨</p>
+  <button class="btn btn-primary px-8 py-3 text-base" onclick="generateHTML()">生成 HTML</button>
+</div>
+
+
+<script>
+/* ══════════════════════════════════════════
+   数据结构
+══════════════════════════════════════════ */
+let awards = []; // [{ id, name, colorTop, colorBottom, awardees: [{ id, name, dept, comment, photoBase64, faceY }] }]
+let awardIdCounter = 0;
+let awardeeIdCounter = 0;
+
+// 所有素材均使用 URL——默认指向 GitHub Pages
+const CDN = 'https://daxcene-cmd.github.io/award-assets';
+const ASSET_DEFAULTS = {
+  cover:   `${CDN}/ppt%E5%B0%81%E9%9D%A210.15.png`,
+  awardBg: `${CDN}/%E8%8E%B7%E5%A5%96%E5%90%8D%E5%8D%95%E8%83%8C%E6%99%AF.png`,
+  texture: `${CDN}/%E5%BA%95%E9%83%A8%E7%BA%B9%E7%90%86.png`,
+  sticker: `${CDN}/%E6%9C%88%E5%BA%A6%E8%B4%B4%E7%BA%B8.png`,
+  video:   `${CDN}/%E5%A5%96%E6%9D%AF.mp4`,
+  audio:   `${CDN}/bgm.mp3`,
+};
+let assets = { ...ASSET_DEFAULTS };
+const ASSET_STORAGE_KEY = 'award_assets_v2';
+
+const STORAGE_KEY = 'award_config_v1';
+const DB_NAME = 'award_config_db';
+const DB_VERSION = 1;
+const DB_STORE = 'config';
+const DB_RECORD_KEY = 'current';
+let _saveTimer = null;
+let _saveQueue = Promise.resolve();
+
+/* ══════════════════════════════════════════
+   输出安全与数据规范化
+══════════════════════════════════════════ */
+function toText(value) {
+  return value == null ? '' : String(value);
+}
+
+function escapeHTML(value) {
+  return toText(value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[char]));
+}
+
+function escapeAttr(value) {
+  return escapeHTML(value);
+}
+
+function safeColor(value, fallback) {
+  const color = toText(value).trim();
+  return /^#[0-9a-f]{6}$/i.test(color) ? color : fallback;
+}
+
+function safeFilenamePart(value) {
+  return toText(value).trim().replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\.+$/g, '') || 'award';
+}
+
+function setSaveStatus(message, isError = false) {
+  const el = document.getElementById('save-status');
+  if (!el) return;
+  el.textContent = message;
+  el.className = isError ? 'text-red-400' : '';
+}
+
+function openConfigDB() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) {
+      reject(new Error('当前浏览器不支持 IndexedDB'));
+      return;
+    }
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('无法打开本地数据库'));
+  });
+}
+
+async function writeConfigToDB(data) {
+  const db = await openConfigDB();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).put(data, DB_RECORD_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('本地数据库写入失败'));
+      tx.onabort = () => reject(tx.error || new Error('本地数据库写入已取消'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function readConfigFromDB() {
+  const db = await openConfigDB();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(DB_STORE, 'readonly');
+      const request = tx.objectStore(DB_STORE).get(DB_RECORD_KEY);
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error || new Error('本地数据库读取失败'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function clearConfigDB() {
+  const db = await openConfigDB();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).delete(DB_RECORD_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('本地数据库清理失败'));
+      tx.onabort = () => reject(tx.error || new Error('本地数据库清理已取消'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/* ══════════════════════════════════════════
+   月份自动推算（上个月）
+══════════════════════════════════════════ */
+function getLastMonthDefaults() {
+  const now = new Date();
+  const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const year = lastMonth.getFullYear();
+  const month = lastMonth.getMonth() + 1; // 1-12
+  return {
+    month: `${month}月`,
+    issueDate: `${year}.${String(month).padStart(2, '0')}`,
+    issueTeam: 'DPUX',
+  };
+}
+
+/* ══════════════════════════════════════════
+   素材 URL 管理
+══════════════════════════════════════════ */
+function applyAllAssetInputs() {
+  Object.keys(assets).forEach(key => {
+    const inputEl = document.getElementById(`asset-url-${key}`);
+    const labelEl = document.getElementById(`asset-label-${key}`);
+    if (inputEl) inputEl.value = assets[key];
+    if (labelEl) {
+      const isDefault = assets[key] === ASSET_DEFAULTS[key];
+      labelEl.textContent = isDefault ? '默认 CDN' : '✓ 已自定义';
+      labelEl.className = isDefault ? 'media-status empty' : 'media-status ok';
+    }
+  });
+}
+
+function handleAssetUrlInput(key, value) {
+  assets[key] = value.trim() || ASSET_DEFAULTS[key];
+  const labelEl = document.getElementById(`asset-label-${key}`);
+  if (labelEl) {
+    const isDefault = assets[key] === ASSET_DEFAULTS[key];
+    labelEl.textContent = isDefault ? '默认 CDN' : '✓ 已自定义';
+    labelEl.className = isDefault ? 'media-status empty' : 'media-status ok';
+  }
+  saveAssetsToStorage();
+}
+
+function resetAssetUrl(key) {
+  assets[key] = ASSET_DEFAULTS[key];
+  const inputEl = document.getElementById(`asset-url-${key}`);
+  if (inputEl) inputEl.value = ASSET_DEFAULTS[key];
+  handleAssetUrlInput(key, ASSET_DEFAULTS[key]);
+}
+
+function saveAssetsToStorage() {
+  try {
+    // 只保存与默认不同的自定义 URL
+    const overrides = {};
+    Object.keys(assets).forEach(key => {
+      if (assets[key] !== ASSET_DEFAULTS[key]) overrides[key] = assets[key];
+    });
+    localStorage.setItem(ASSET_STORAGE_KEY, JSON.stringify(overrides));
+  } catch (e) {
+    console.warn('素材保存失败：', e.message);
+  }
+}
+
+function loadAssetsFromStorage() {
+  try {
+    const raw = localStorage.getItem(ASSET_STORAGE_KEY);
+    if (raw) {
+      const overrides = JSON.parse(raw);
+      Object.keys(overrides).forEach(key => {
+        if (key in assets) assets[key] = overrides[key];
+      });
+    }
+  } catch (e) {
+    console.warn('素材恢复失败：', e.message);
+  }
+  // 无论是否有缓存，都应用到输入框
+  applyAllAssetInputs();
+}
+
+/* ══════════════════════════════════════════
+   自动保存（IndexedDB 主存储，localStorage 兼容回退）
+══════════════════════════════════════════ */
+function collectConfigData() {
+  return {
+    month: document.getElementById('g-month').value,
+    issueDate: document.getElementById('g-issue-date').value,
+    issueTeam: document.getElementById('g-issue-team').value,
+    awards: awards.map(a => ({
+      id: a.id,
+      name: a.name,
+      colorTop: a.colorTop,
+      colorBottom: a.colorBottom,
+      awardees: a.awardees.map(ae => ({
+        id: ae.id,
+        name: ae.name,
+        dept: ae.dept,
+        comment: ae.comment,
+        photoBase64: ae.photoBase64,
+        photoScale: Number.isFinite(ae.photoScale) ? ae.photoScale : 1,
+        photoOffsetX: Number.isFinite(ae.photoOffsetX) ? ae.photoOffsetX : 0,
+        photoOffsetY: Number.isFinite(ae.photoOffsetY) ? ae.photoOffsetY : 0,
+        photoNatW: Number.isFinite(ae.photoNatW) ? ae.photoNatW : 0,
+        photoNatH: Number.isFinite(ae.photoNatH) ? ae.photoNatH : 0,
+      })),
+    })),
+    awardIdCounter,
+    awardeeIdCounter,
+  };
+}
+
+async function saveToStorage() {
+  const data = collectConfigData();
+  try {
+    await writeConfigToDB(data);
+    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    setSaveStatus('已自动保存');
+    return;
+  } catch (dbError) {
+    console.warn('IndexedDB 保存失败，尝试兼容模式：', dbError.message);
+  }
+
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    setSaveStatus('已自动保存（兼容模式）');
+  } catch (storageError) {
+    console.error('自动保存失败：', storageError);
+    setSaveStatus('自动保存失败，请先生成 HTML 备份', true);
+  }
+}
+
+/* 防抖保存，500ms 内只触发一次，并串行写入避免旧数据覆盖新数据 */
+function scheduleSave() {
+  clearTimeout(_saveTimer);
+  setSaveStatus('等待保存…');
+  _saveTimer = setTimeout(() => {
+    _saveQueue = _saveQueue.catch(() => {}).then(saveToStorage);
+  }, 500);
+}
+
+function restoreConfigData(data) {
+  if (!data || typeof data !== 'object') return false;
+
+  document.getElementById('g-month').value = toText(data.month);
+  document.getElementById('g-issue-date').value = toText(data.issueDate);
+  document.getElementById('g-issue-team').value = toText(data.issueTeam);
+
+  awards = [];
+  document.getElementById('awards-container').innerHTML = '';
+  awardIdCounter = Number.isSafeInteger(Number(data.awardIdCounter)) ? Math.max(0, Number(data.awardIdCounter)) : 0;
+  awardeeIdCounter = Number.isSafeInteger(Number(data.awardeeIdCounter)) ? Math.max(0, Number(data.awardeeIdCounter)) : 0;
+
+  const savedAwards = Array.isArray(data.awards) ? data.awards : [];
+  savedAwards.forEach(rawAward => {
+    const parsedAwardId = Number(rawAward && rawAward.id);
+    const awardId = Number.isSafeInteger(parsedAwardId) && parsedAwardId > 0 ? parsedAwardId : ++awardIdCounter;
+    awardIdCounter = Math.max(awardIdCounter, awardId);
+    const award = {
+      id: awardId,
+      name: toText(rawAward && rawAward.name),
+      colorTop: safeColor(rawAward && rawAward.colorTop, '#FF6633'),
+      colorBottom: safeColor(rawAward && rawAward.colorBottom, '#FF1414'),
+      awardees: [],
+    };
+    awards.push(award);
+    renderAward(award);
+
+    const savedAwardees = Array.isArray(rawAward && rawAward.awardees) ? rawAward.awardees : [];
+    savedAwardees.forEach(rawAwardee => {
+      const parsedAwardeeId = Number(rawAwardee && rawAwardee.id);
+      const awardeeId = Number.isSafeInteger(parsedAwardeeId) && parsedAwardeeId > 0 ? parsedAwardeeId : ++awardeeIdCounter;
+      awardeeIdCounter = Math.max(awardeeIdCounter, awardeeId);
+      const parsedScale = Number(rawAwardee && rawAwardee.photoScale);
+      const awardee = {
+        id: awardeeId,
+        name: toText(rawAwardee && rawAwardee.name),
+        dept: toText(rawAwardee && rawAwardee.dept),
+        comment: toText(rawAwardee && rawAwardee.comment),
+        photoBase64: toText(rawAwardee && rawAwardee.photoBase64),
+        photoScale: Number.isFinite(parsedScale) && parsedScale > 0 ? parsedScale : 1,
+        photoOffsetX: Number(rawAwardee && rawAwardee.photoOffsetX) || 0,
+        photoOffsetY: Number(rawAwardee && rawAwardee.photoOffsetY) || 0,
+        photoNatW: Number(rawAwardee && rawAwardee.photoNatW) || 0,
+        photoNatH: Number(rawAwardee && rawAwardee.photoNatH) || 0,
+      };
+      award.awardees.push(awardee);
+      renderAwardee(award.id, awardee);
+      if (awardee.photoBase64) {
+        applyPhotoTransformToPreview(
+          awardee.id, awardee.photoBase64,
+          awardee.photoOffsetX, awardee.photoOffsetY, awardee.photoScale
+        );
+      }
+    });
+  });
+  return true;
+}
+
+async function loadFromStorage() {
+  let data = null;
+  try {
+    data = await readConfigFromDB();
+  } catch (dbError) {
+    console.warn('IndexedDB 恢复失败，尝试兼容模式：', dbError.message);
+  }
+
+  if (!data) {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) data = JSON.parse(raw);
+    } catch (storageError) {
+      console.warn('localStorage 恢复失败：', storageError.message);
+    }
+  }
+
+  if (!data) return false;
+  try {
+    const restored = restoreConfigData(data);
+    if (restored) {
+      setSaveStatus('已恢复上次内容');
+      writeConfigToDB(data)
+        .then(() => { try { localStorage.removeItem(STORAGE_KEY); } catch (_) {} })
+        .catch(() => {});
+    }
+    return restored;
+  } catch (error) {
+    console.warn('配置恢复失败：', error.message);
+    setSaveStatus('恢复失败，已使用默认内容', true);
+    return false;
+  }
+}
+
+/* ══════════════════════════════════════════
+   初始化：优先从缓存恢复，否则预填默认值
+══════════════════════════════════════════ */
+window.addEventListener('DOMContentLoaded', async () => {
+  loadAssetsFromStorage();
+  const restored = await loadFromStorage();
+  if (!restored) {
+    // 首次打开：自动填入上个月默认值
+    const defaults = getLastMonthDefaults();
+    document.getElementById('g-month').value = defaults.month;
+    document.getElementById('g-issue-date').value = defaults.issueDate;
+    document.getElementById('g-issue-team').value = defaults.issueTeam;
+    // 预填一个示例奖项
+    addAward('专业领航之星', '#FF6633', '#FF1414');
+  }
+
+  // 监听全局输入变化 → 触发保存
+  document.getElementById('g-month').addEventListener('input', scheduleSave);
+  document.getElementById('g-issue-date').addEventListener('input', scheduleSave);
+  document.getElementById('g-issue-team').addEventListener('input', scheduleSave);
+});
+
+/* ══════════════════════════════════════════
+   添加奖项
+══════════════════════════════════════════ */
+function addAward(name = '', colorTop = '#FF6633', colorBottom = '#FF1414') {
+  const id = ++awardIdCounter;
+  const award = {
+    id,
+    name: toText(name),
+    colorTop: safeColor(colorTop, '#FF6633'),
+    colorBottom: safeColor(colorBottom, '#FF1414'),
+    awardees: [],
+  };
+  awards.push(award);
+  renderAward(award);
+  // 默认添加一个空的获奖者
+  addAwardee(id);
+  scheduleSave();
+}
+
+function renderAward(award) {
+  const container = document.getElementById('awards-container');
+  const block = document.createElement('div');
+  const awardName = escapeAttr(award.name);
+  const colorTop = safeColor(award.colorTop, '#FF6633');
+  const colorBottom = safeColor(award.colorBottom, '#FF1414');
+  block.className = 'award-block';
+  block.id = `award-block-${award.id}`;
+  block.innerHTML = `
+    <div class="award-block-header">
+      <div class="flex-1 flex items-center gap-3">
+        <span class="text-gray-500 text-sm font-mono">奖项</span>
+        <input type="text" class="flex-1 award-name-input" data-id="${award.id}"
+          placeholder="奖项名称，如：专业领航之星" value="${awardName}"
+          oninput="updateAwardField(${award.id}, 'name', this.value)" />
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-gray-500">渐变色</span>
+        <input type="color" value="${colorTop}" title="上方颜色"
+          oninput="updateAwardField(${award.id}, 'colorTop', this.value)" />
+        <span class="text-gray-600 text-xs">→</span>
+        <input type="color" value="${colorBottom}" title="下方颜色"
+          oninput="updateAwardField(${award.id}, 'colorBottom', this.value)" />
+      </div>
+      <button class="btn btn-danger btn-sm ml-2" onclick="removeAward(${award.id})">删除奖项</button>
+    </div>
+    <div class="award-block-body space-y-3">
+      <div id="awardees-${award.id}" class="space-y-3"></div>
+      <button class="btn btn-secondary btn-sm w-full mt-2" onclick="addAwardee(${award.id})">+ 添加获奖者</button>
+    </div>
+  `;
+  container.appendChild(block);
+}
+
+function updateAwardField(id, field, value) {
+  const award = awards.find(a => a.id === id);
+  if (award) { award[field] = value; scheduleSave(); }
+}
+
+function removeAward(id) {
+  awards = awards.filter(a => a.id !== id);
+  const el = document.getElementById(`award-block-${id}`);
+  if (el) el.remove();
+  scheduleSave();
+}
+
+/* ══════════════════════════════════════════
+   添加获奖者
+══════════════════════════════════════════ */
+function addAwardee(awardId) {
+  const award = awards.find(a => a.id === awardId);
+  if (!award) return;
+  const id = ++awardeeIdCounter;
+  const awardee = { id, name: '', dept: '', comment: '', photoBase64: '', photoScale: 1, photoOffsetX: 0, photoOffsetY: 0 };
+  award.awardees.push(awardee);
+  renderAwardee(awardId, awardee);
+  scheduleSave();
+}
+
+function renderAwardee(awardId, awardee) {
+  const container = document.getElementById(`awardees-${awardId}`);
+  const row = document.createElement('div');
+  const awardeeName = toText(awardee.name);
+  const awardeeDept = toText(awardee.dept);
+  const awardeeComment = toText(awardee.comment);
+  row.className = 'awardee-row';
+  row.id = `awardee-row-${awardee.id}`;
+  row.innerHTML = `
+    <div class="flex gap-4">
+      <!-- 照片上传 -->
+      <div class="photo-col">
+        <label style="text-align:center">照片</label>
+        <div class="photo-hex-wrap" id="photo-area-${awardee.id}"
+             onclick="onPhotoAreaClick(${awardId}, ${awardee.id})">
+          <input type="file" id="photo-input-${awardee.id}" accept="image/*"
+            onchange="handlePhotoUpload(${awardId}, ${awardee.id}, this)" />
+          <div class="photo-hex-clip" id="photo-hex-clip-${awardee.id}">
+            <div class="photo-hex-inner" id="photo-hex-inner-${awardee.id}">
+              <img id="photo-preview-${awardee.id}" src="" alt="" style="display:none;" />
+            </div>
+          </div>
+          <div class="photo-hex-placeholder" id="photo-placeholder-${awardee.id}">
+            <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+              <rect x="3" y="3" width="18" height="18" rx="2"/>
+              <circle cx="8.5" cy="8.5" r="1.5"/>
+              <path d="m21 15-5-5L5 21"/>
+            </svg>
+            <span>上传照片</span>
+          </div>
+          <div class="photo-hex-overlay">✏️ 编辑</div>
+        </div>
+        <!-- 照片操作按钮（有照片后显示） -->
+        <div id="photo-btns-${awardee.id}" style="display:none;width:110px;display:none;flex-direction:column;gap:4px;">
+          <div class="photo-upload-btn" onclick="document.getElementById('photo-input-${awardee.id}').click()">更换照片</div>
+        </div>
+      </div>
+      <!-- 文字信息 -->
+      <div class="flex-1 grid grid-cols-2 gap-3">
+        <div>
+          <label>姓名</label>
+          <input type="text" class="w-full" placeholder="姓名" value="${escapeAttr(awardeeName)}"
+            oninput="updateAwardeeField(${awardId}, ${awardee.id}, 'name', this.value)" />
+        </div>
+        <div>
+          <label>部门</label>
+          <input type="text" class="w-full" placeholder="所在部门" value="${escapeAttr(awardeeDept)}"
+            oninput="updateAwardeeField(${awardId}, ${awardee.id}, 'dept', this.value)" />
+        </div>
+        <div class="col-span-2">
+          <label class="flex justify-between"><span>评语</span><span id="comment-count-${awardee.id}" class="text-xs text-gray-600">${awardeeComment.length}/140</span></label>
+          <textarea class="w-full" placeholder="获奖评语..." maxlength="140"
+            oninput="updateAwardeeField(${awardId}, ${awardee.id}, 'comment', this.value); document.getElementById('comment-count-${awardee.id}').textContent = this.value.length + '/140';">${escapeHTML(awardeeComment)}</textarea>
+        </div>
+      </div>
+      <!-- 删除按钮 -->
+      <div>
+        <label class="invisible">删除</label>
+        <button class="btn btn-danger btn-sm" onclick="removeAwardee(${awardId}, ${awardee.id})">✕</button>
+      </div>
+    </div>
+  `;
+  container.appendChild(row);
+}
+
+/* ══════════════════════════════════════════
+   点击六边形区域
+══════════════════════════════════════════ */
+function onPhotoAreaClick(awardId, awardeeId) {
+  const award = awards.find(a => a.id === awardId);
+  if (!award) return;
+  const awardee = award.awardees.find(ae => ae.id === awardeeId);
+  if (!awardee) return;
+  if (awardee.photoBase64) {
+    // 已有照片 → 打开编辑器
+    openPhotoEditor(awardId, awardeeId);
+  } else {
+    // 无照片 → 触发上传
+    document.getElementById(`photo-input-${awardeeId}`).click();
+  }
+}
+
+function updateAwardeeField(awardId, awardeeId, field, value) {
+  const award = awards.find(a => a.id === awardId);
+  if (!award) return;
+  const awardee = award.awardees.find(ae => ae.id === awardeeId);
+  if (awardee) { awardee[field] = value; scheduleSave(); }
+}
+
+function removeAwardee(awardId, awardeeId) {
+  const award = awards.find(a => a.id === awardId);
+  if (award) award.awardees = award.awardees.filter(ae => ae.id !== awardeeId);
+  const el = document.getElementById(`awardee-row-${awardeeId}`);
+  if (el) el.remove();
+  scheduleSave();
+}
+
+/* ══════════════════════════════════════════
+   照片上传 → Base64，然后打开编辑器
+══════════════════════════════════════════ */
+function handlePhotoUpload(awardId, awardeeId, input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const base64 = toText(e.target.result);
+    input.value = '';
+    // 先在编辑器中暂存；只有点击“确认”才写入获奖者数据
+    openPhotoEditor(awardId, awardeeId, base64);
+  };
+  reader.onerror = () => {
+    input.value = '';
+    showToast('照片读取失败，请重新选择图片');
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ══════════════════════════════════════════
+   应用编辑参数到配置工具预览图（小六边形）
+══════════════════════════════════════════ */
+// 通用的坐标映射函数
+// 计算图片在六边形中的显示位置和尺寸
+// targetW/targetH: 目标容器（预览110×127 或 最终260×300）
+function calcPhotoTransform(natW, natH, scale, offsetX, offsetY, targetW, targetH) {
+  // 编辑器画布和六边形的大小
+  const hexW = EDITOR_W * 0.75;  // 300
+  const hexH = EDITOR_H * 0.75;  // 345
+  
+  // 计算目标大小相对于编辑器六边形的缩放比例（基于宽度）
+  const sRatio = targetW / hexW;
+  
+  // 在编辑器中，照片的显示尺寸和位置（相对于完整画布）
+  const editorImgW = natW * scale;
+  const editorImgH = natH * scale;
+  const editorImgX = (EDITOR_W - editorImgW) / 2 + offsetX;
+  const editorImgY = (EDITOR_H - editorImgH) / 2 + offsetY;
+  
+  // 编辑器中六边形的左上角位置
+  const hexXinEditor = (EDITOR_W - hexW) / 2;
+  const hexYinEditor = (EDITOR_H - hexH) / 2;
+  
+  // 照片相对于六边形（不是画布）的位置
+  const relX = editorImgX - hexXinEditor;
+  const relY = editorImgY - hexYinEditor;
+  
+  // 按目标大小缩放
+  return {
+    width: editorImgW * sRatio,
+    height: editorImgH * sRatio,
+    left: relX * sRatio,
+    top: relY * sRatio
+  };
+}
+
+function applyPhotoTransformToPreview(awardeeId, base64, offsetX, offsetY, scale) {
+  const imgEl = document.getElementById(`photo-preview-${awardeeId}`);
+  const placeholder = document.getElementById(`photo-placeholder-${awardeeId}`);
+  const btns = document.getElementById(`photo-btns-${awardeeId}`);
+  if (!imgEl) {
+    console.warn(`photo-preview-${awardeeId} not found`);
+    return;
+  }
+
+  const tmpImg = new Image();
+  tmpImg.onerror = () => {
+    console.warn(`Failed to load photo for ${awardeeId}`);
+  };
+  tmpImg.onload = () => {
+    try {
+      const natW = tmpImg.naturalWidth;
+      const natH = tmpImg.naturalHeight;
+      const transform = calcPhotoTransform(natW, natH, scale, offsetX, offsetY, 110, 127);
+      
+      // 设置图片源
+      imgEl.src = base64;
+      // 设置样式 - 直接设置缩放后的宽高
+      imgEl.style.display = 'block';
+      imgEl.style.width = transform.width + 'px';
+      imgEl.style.height = transform.height + 'px';
+      imgEl.style.position = 'absolute';
+      imgEl.style.left = transform.left + 'px';
+      imgEl.style.top = transform.top + 'px';
+      // 使用 !important 确保样式不被其他CSS覆盖
+      imgEl.style.cssText = `
+        display: block !important;
+        width: ${transform.width}px !important;
+        height: ${transform.height}px !important;
+        position: absolute !important;
+        left: ${transform.left}px !important;
+        top: ${transform.top}px !important;
+        object-fit: unset !important;
+        object-position: '' !important;
+      `;
+
+      // 隐藏占位符，显示按钮
+      if (placeholder) placeholder.style.display = 'none';
+      if (btns) btns.style.display = 'flex';
+    } catch (e) {
+      console.error(`Error applying transform for ${awardeeId}:`, e);
+    }
+  };
+  tmpImg.src = base64;
+}
+
+/* ══════════════════════════════════════════
+   照片编辑器
+══════════════════════════════════════════ */
+const EDITOR_W = 400; // 画布宽
+const EDITOR_H = 460; // 画布高（保持 260:300 比例 × 约1.53 ≈ 400:460）
+let _editor = {
+  awardId: null, awardeeId: null,
+  img: null,           // Image 对象
+  base64: '',
+  isNewUpload: false,
+  // 当前变换（以画布中心为原点）
+  scale: 1, offsetX: 0, offsetY: 0,
+  // 拖拽状态
+  dragging: false, dragStartX: 0, dragStartY: 0, dragOffX: 0, dragOffY: 0,
+};
+
+function openPhotoEditor(awardId, awardeeId, candidateBase64 = '') {
+  const award = awards.find(a => a.id === awardId);
+  if (!award) return;
+  const awardee = award.awardees.find(ae => ae.id === awardeeId);
+  if (!awardee) return;
+
+  const isNewUpload = Boolean(candidateBase64);
+  const base64 = isNewUpload ? candidateBase64 : awardee.photoBase64;
+  if (!base64) return;
+  const hasSavedTransform = !isNewUpload &&
+    awardee.photoNatW > 0 && awardee.photoNatH > 0 &&
+    Number.isFinite(awardee.photoScale) && awardee.photoScale > 0;
+
+  _editor.awardId = awardId;
+  _editor.awardeeId = awardeeId;
+  _editor.base64 = base64;
+  _editor.isNewUpload = isNewUpload;
+  _editor.scale = hasSavedTransform ? awardee.photoScale : null;
+  _editor.offsetX = hasSavedTransform ? awardee.photoOffsetX : 0;
+  _editor.offsetY = hasSavedTransform ? awardee.photoOffsetY : 0;
+  _editor.img = null;
+
+  const img = new Image();
+  img.onload = () => {
+    _editor.img = img;
+    // 初始缩放：让图片短边填满画布
+    if (_editor.scale == null) {
+      const fitScale = Math.max(EDITOR_W / img.naturalWidth, EDITOR_H / img.naturalHeight);
+      _editor.scale = fitScale;
+    }
+    editorUpdateSlider();
+    editorDraw();
+    editorDrawPreview();
+  };
+  img.onerror = () => {
+    showToast('照片格式无法读取，请重新选择图片');
+    editorClose();
+  };
+  img.src = base64;
+
+  document.getElementById('photo-editor-overlay').classList.add('active');
+  editorBindEvents();
+}
+
+function editorDraw() {
+  const canvas = document.getElementById('photo-editor-canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, EDITOR_W, EDITOR_H);
+
+  // 深色背景
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fillRect(0, 0, EDITOR_W, EDITOR_H);
+
+  if (!_editor.img) return;
+  const { img, scale, offsetX, offsetY } = _editor;
+  const dw = img.naturalWidth * scale;
+  const dh = img.naturalHeight * scale;
+  const dx = (EDITOR_W - dw) / 2 + offsetX;
+  const dy = (EDITOR_H - dh) / 2 + offsetY;
+  ctx.drawImage(img, dx, dy, dw, dh);
+
+  // 绘制半透明六边形遮罩（显示裁剪框）
+  // 六边形比例：宽260 高300，映射到画布 EDITOR_W×EDITOR_H
+  const hexW = EDITOR_W * 0.75;
+  const hexH = EDITOR_H * 0.75;
+  const hexX = (EDITOR_W - hexW) / 2;
+  const hexY = (EDITOR_H - hexH) / 2;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  // 先画全屏
+  ctx.fillRect(0, 0, EDITOR_W, EDITOR_H);
+  // 再用六边形路径镂空
+  ctx.globalCompositeOperation = 'destination-out';
+  hexPath(ctx, hexX, hexY, hexW, hexH);
+  ctx.fill();
+  ctx.restore();
+
+  // 六边形边框
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,102,51,0.8)';
+  ctx.lineWidth = 2;
+  hexPath(ctx, hexX, hexY, hexW, hexH);
+  ctx.stroke();
+  ctx.restore();
+
+  editorUpdateUI();
+  editorDrawPreview();
+}
+
+function hexPath(ctx, x, y, w, h) {
+  ctx.beginPath();
+  ctx.moveTo(x + w/2, y);
+  ctx.lineTo(x + w,   y + h*0.25);
+  ctx.lineTo(x + w,   y + h*0.75);
+  ctx.lineTo(x + w/2, y + h);
+  ctx.lineTo(x,       y + h*0.75);
+  ctx.lineTo(x,       y + h*0.25);
+  ctx.closePath();
+}
+
+function editorDrawPreview() {
+  const canvas = document.getElementById('photo-editor-preview-canvas');
+  const ctx = canvas.getContext('2d');
+  const PW = 110, PH = 127;
+  ctx.clearRect(0, 0, PW, PH);
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fillRect(0, 0, PW, PH);
+  if (!_editor.img) return;
+
+  // 将编辑器画布的变换映射到预览画布
+  const scaleRatio = PW / (EDITOR_W * 0.75); // 六边形宽度映射
+  const { img, scale, offsetX, offsetY } = _editor;
+  const dw = img.naturalWidth * scale * scaleRatio;
+  const dh = img.naturalHeight * scale * scaleRatio;
+  const dx = (PW - img.naturalWidth * scale * scaleRatio) / 2 + offsetX * scaleRatio;
+  const dy = (PH - img.naturalHeight * scale * scaleRatio) / 2 + offsetY * scaleRatio + (PH - EDITOR_H * 0.75 * scaleRatio) / 2;
+  ctx.drawImage(img, dx, dy, dw, dh);
+}
+
+function editorUpdateUI() {
+  const scaleEl = document.getElementById('editor-scale-val');
+  const offsetEl = document.getElementById('editor-offset-val');
+  if (scaleEl) scaleEl.textContent = _editor.scale.toFixed(2) + '×';
+  if (offsetEl) offsetEl.textContent = `X: ${Math.round(_editor.offsetX)}  Y: ${Math.round(_editor.offsetY)}`;
+}
+
+// 滑块范围 -100~100，对应 scale 0.2~10（对数映射）
+// slider=0 → scale=1, slider=-100 → scale≈0.2, slider=100 → scale≈10
+const SLIDER_BASE = Math.pow(10, 1 / 100); // ≈1.02329
+function editorUpdateSlider() {
+  const slider = document.getElementById('editor-scale-slider');
+  if (slider) {
+    // scale → slider: sliderVal = log(scale) / log(SLIDER_BASE)
+    const sliderVal = Math.log(_editor.scale) / Math.log(SLIDER_BASE);
+    slider.value = Math.round(Math.max(-100, Math.min(100, sliderVal)));
+  }
+  editorUpdateUI();
+}
+
+function editorOnScaleSlider(val) {
+  // slider → scale: scale = SLIDER_BASE ^ val
+  _editor.scale = Math.pow(SLIDER_BASE, parseInt(val, 10));
+  editorDraw();
+}
+
+function editorReset() {
+  if (!_editor.img) return;
+  _editor.offsetX = 0;
+  _editor.offsetY = 0;
+  const fitScale = Math.max(EDITOR_W / _editor.img.naturalWidth, EDITOR_H / _editor.img.naturalHeight);
+  _editor.scale = fitScale;
+  editorUpdateSlider();
+  editorDraw();
+}
+
+function editorConfirm() {
+  const { awardId, awardeeId, base64, scale, offsetX, offsetY, img } = _editor;
+  if (!img || !Number.isFinite(scale) || scale <= 0) {
+    showToast('照片尚未加载完成，请稍后再确认');
+    return;
+  }
+  const award = awards.find(a => a.id === awardId);
+  if (award) {
+    const awardee = award.awardees.find(ae => ae.id === awardeeId);
+    if (awardee) {
+      awardee.photoBase64 = base64;
+      awardee.photoScale = scale;
+      awardee.photoOffsetX = offsetX;
+      awardee.photoOffsetY = offsetY;
+      // 保存原始尺寸，供生成 HTML 时计算精确的 px 定位
+      awardee.photoNatW = img.naturalWidth;
+      awardee.photoNatH = img.naturalHeight;
+      scheduleSave();
+    }
+  }
+  // 更新配置工具里的小预览
+  applyPhotoTransformToPreview(awardeeId, base64, offsetX, offsetY, scale);
+  editorClose();
+}
+
+function editorCancel() {
+  // 所有调整都暂存在 _editor 中，关闭即完整放弃本次修改
+  editorClose();
+}
+
+function editorClose() {
+  document.getElementById('photo-editor-overlay').classList.remove('active');
+  _editor.dragging = false;
+  editorUnbindEvents();
+}
+
+/* ── 事件绑定 ── */
+let _editorEventsAttached = false;
+function editorBindEvents() {
+  if (_editorEventsAttached) return;
+  _editorEventsAttached = true;
+  const wrap = document.getElementById('photo-editor-canvas-wrap');
+
+  // 鼠标拖拽
+  wrap.addEventListener('mousedown', editorMouseDown);
+  window.addEventListener('mousemove', editorMouseMove);
+  window.addEventListener('mouseup', editorMouseUp);
+
+  // 滚轮缩放
+  wrap.addEventListener('wheel', editorWheel, { passive: false });
+
+  // 触控板 pinch (touch events)
+  wrap.addEventListener('touchstart', editorTouchStart, { passive: false });
+  wrap.addEventListener('touchmove', editorTouchMove, { passive: false });
+  wrap.addEventListener('touchend', editorTouchEnd);
+}
+
+function editorUnbindEvents() {
+  // 不真正解绑，只在 _editorEventsAttached=false 时才重新绑定
+  // 实际点击在蒙层关闭后不会触发
+}
+
+function editorMouseDown(e) {
+  _editor.dragging = true;
+  _editor.dragStartX = e.clientX;
+  _editor.dragStartY = e.clientY;
+  _editor.dragOffX = _editor.offsetX;
+  _editor.dragOffY = _editor.offsetY;
+  document.getElementById('photo-editor-canvas-wrap').classList.add('dragging');
+}
+function editorMouseMove(e) {
+  if (!_editor.dragging) return;
+  _editor.offsetX = _editor.dragOffX + (e.clientX - _editor.dragStartX);
+  _editor.offsetY = _editor.dragOffY + (e.clientY - _editor.dragStartY);
+  editorDraw();
+}
+function editorMouseUp() {
+  _editor.dragging = false;
+  document.getElementById('photo-editor-canvas-wrap').classList.remove('dragging');
+}
+
+function editorWheel(e) {
+  e.preventDefault();
+  // 限制每次滚动的像素量，避免触控板/鼠标差异导致步进过大
+  const clampedDelta = Math.max(-30, Math.min(30, e.deltaY));
+  // 固定缩放因子：每100px deltaY 对应 ×1.3 或 ÷1.3
+  const factor = Math.pow(1.3, -clampedDelta / 100);
+  _editor.scale = Math.max(0.2, Math.min(10, _editor.scale * factor));
+  editorUpdateSlider();
+  editorDraw();
+}
+
+// 触控板双指 pinch
+let _touchDist = 0;
+function editorTouchStart(e) {
+  if (e.touches.length === 2) {
+    _touchDist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+  } else if (e.touches.length === 1) {
+    _editor.dragging = true;
+    _editor.dragStartX = e.touches[0].clientX;
+    _editor.dragStartY = e.touches[0].clientY;
+    _editor.dragOffX = _editor.offsetX;
+    _editor.dragOffY = _editor.offsetY;
+  }
+}
+function editorTouchMove(e) {
+  e.preventDefault();
+  if (e.touches.length === 2) {
+    const dist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+    if (_touchDist) {
+      _editor.scale = Math.max(0.5, Math.min(5, _editor.scale * (dist / _touchDist)));
+      editorUpdateSlider();
+      editorDraw();
+    }
+    _touchDist = dist;
+  } else if (e.touches.length === 1 && _editor.dragging) {
+    _editor.offsetX = _editor.dragOffX + (e.touches[0].clientX - _editor.dragStartX);
+    _editor.offsetY = _editor.dragOffY + (e.touches[0].clientY - _editor.dragStartY);
+    editorDraw();
+  }
+}
+function editorTouchEnd() {
+  _editor.dragging = false;
+  _touchDist = 0;
+}
+
+/* ══════════════════════════════════════════
+   生成获奖者卡片 HTML（每个奖项调用一次）
+══════════════════════════════════════════ */
+function buildAwardeesHTML(awardees) {
+  if (awardees.length === 0) return '';
+  // 根据人数动态计算左边距，使4人及以下居中
+  const cardWidth = 360;
+  const gap = 52;
+  const count = awardees.length;
+  const totalWidth = count * cardWidth + (count - 1) * gap;
+  const leftOffset = Math.max(0, Math.floor((1920 - totalWidth) / 2));
+
+  // 生成的 HTML 中，六边形容器为 260×300
+  // 图片通过 transform 实现缩放+平移，以容器中心为变换原点
+  return awardees.map((ae, i) => {
+    const rawName = toText(ae.name) || '姓名';
+    const rawDept = toText(ae.dept) || '所在部门';
+    const rawComment = toText(ae.comment) || '评语内容';
+    const photoSrc = escapeAttr(ae.photoBase64 || `${CDN}/%E7%85%A7%E7%89%87.png`);
+    const name = escapeHTML(rawName);
+    const dept = escapeHTML(rawDept);
+    const comment = escapeHTML(rawComment);
+    const photoAlt = escapeAttr(`${rawName}的照片`);
+
+    // 最终六边形尺寸：260×300
+    const hexFinalW = 260, hexFinalH = 300;
+    const pScale = Number.isFinite(ae.photoScale) && ae.photoScale > 0 ? ae.photoScale : 1;
+    const pOX = Number(ae.photoOffsetX) || 0;
+    const pOY = Number(ae.photoOffsetY) || 0;
+    
+    // 使用通用映射函数计算最终位置
+    let imgW, imgH, imgLeft, imgTop, imageFitStyle = '';
+    if (ae.photoNatW && ae.photoNatH) {
+      const transform = calcPhotoTransform(ae.photoNatW, ae.photoNatH, pScale, pOX, pOY, hexFinalW, hexFinalH);
+      imgW = transform.width;
+      imgH = transform.height;
+      imgLeft = transform.left;
+      imgTop = transform.top;
+    } else {
+      // 占位图或旧缓存没有 naturalSize 时，保持比例并填满六边形
+      imgW = hexFinalW;
+      imgH = hexFinalH;
+      imgLeft = 0;
+      imgTop = 0;
+      imageFitStyle = 'object-fit:cover;object-position:center;';
+    }
+
+    return `
+          <!-- 卡片 ${i + 1} -->
+          <div style="width:360px;display:inline-flex;flex-direction:column;justify-content:flex-start;align-items:center;">
+            <div style="width:260px;height:300px;position:relative;">
+              <div class="hexagon" style="width:260px;height:300px;position:absolute;left:0;top:0;clip-path:polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);">
+                <div style="width:260px;height:300px;overflow:hidden;position:relative;">
+                  <img style="display:block;position:absolute;left:${imgLeft.toFixed(1)}px;top:${imgTop.toFixed(1)}px;width:${imgW.toFixed(1)}px;height:${imgH.toFixed(1)}px;${imageFitStyle}" src="${photoSrc}" alt="${photoAlt}" loading="eager"/>
+                </div>
+              </div>
+            </div>
+            <div style="width:360px;text-align:center;font-weight:500;font-family:'PingFang SC',sans-serif;font-size:38px;margin-top:8px;background:linear-gradient(180deg,#FFFFFF 0%,#FFE8C7 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">${name}</div>
+            <div style="width:360px;text-align:center;font-weight:400;font-family:'PingFang SC',sans-serif;font-size:26px;margin-top:0;background:linear-gradient(180deg,#FF6633 0%,#FF3F14 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">${dept}</div>
+            <div style="width:360px;color:#a3a3a3;font-weight:100;font-family:'PingFang SC',sans-serif;line-height:2rem;font-size:18px;margin-top:24px;">${comment}</div>
+          </div>`;
+  }).join('\n');
+}
+
+const PAGE_SIZE = 4; // 每页最多展示人数
+
+/* ══════════════════════════════════════════
+   生成单个奖项的所有 slide（内部分页）
+══════════════════════════════════════════ */
+function buildAwardSlideHTML(award, month) {
+  // 将获奖者切分为多页，每页最多 PAGE_SIZE 人
+  const list = award.awardees.length > 0 ? award.awardees : [{ name: '', dept: '', comment: '', photoBase64: '' }];
+  const pages = [];
+  for (let i = 0; i < list.length; i += PAGE_SIZE) {
+    pages.push(list.slice(i, i + PAGE_SIZE));
+  }
+
+  return pages.map((pageAwardees, pageIdx) => {
+    const awardeesHTML = buildAwardeesHTML(pageAwardees);
+    const awardName = escapeHTML(toText(award.name) || '奖项名称');
+    const monthText = escapeHTML(toText(month));
+    const colorTop = safeColor(award.colorTop, '#FF6633');
+    const colorBottom = safeColor(award.colorBottom, '#FF1414');
+    const awardBg = escapeAttr(assets.awardBg);
+    const sticker = escapeAttr(assets.sticker);
+    const count = pageAwardees.length;
+    const cardWidth = 360;
+    const gap = 52;
+    const totalWidth = count * cardWidth + (count - 1) * gap;
+    const leftOffset = Math.max(0, Math.floor((1920 - totalWidth) / 2));
+    const pageLabel = pages.length > 1 ? ` (${pageIdx + 1}/${pages.length})` : '';
+
+    return `
+  <!-- ══════════════════════════════════════════════
+       获奖名单：${awardName}${pageLabel}
+       ══════════════════════════════════════════════ -->
+  <div class="slide-wrapper">
+    <div class="slide-scale">
+      <div style="width:1920px;height:1080px;position:relative;background:#fff;overflow:hidden;">
+
+        <!-- 全屏背景 -->
+        <img style="width:1920px;height:1080px;left:0;top:0;position:absolute;object-fit:cover;" src="${awardBg}" alt="获奖名单背景" loading="eager" fetchpriority="high"/>
+
+        <!-- 顶部标题栏 -->
+        <div style="top:99px;position:absolute;left:0;width:100%;display:flex;justify-content:center;align-items:center;">
+          <div style="display:inline-flex;justify-content:flex-start;align-items:center;gap:0.25rem;">
+            <div style="display:flex;justify-content:flex-start;align-items:center;gap:0;">
+              <div style="color:#fff;font-size:6rem;font-weight:500;font-family:'PingFang SC',sans-serif;">${monthText}</div>
+              <div style="font-size:6rem;font-weight:500;font-family:'PingFang SC',sans-serif;background:linear-gradient(180deg,${colorTop} 0%,${colorBottom} 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">${awardName}</div>
+            </div>
+            <img style="width:10rem;height:10rem;object-fit:cover;" src="${sticker}" alt="月度贴纸" loading="eager"/>
+          </div>
+        </div>
+
+        <!-- 获奖者卡片区域 -->
+        <div style="top:306px;position:absolute;display:inline-flex;justify-content:center;align-items:flex-start;gap:52px;left:${leftOffset}px;">
+${awardeesHTML}
+        </div><!-- /卡片区域 -->
+
+      </div><!-- /根容器 -->
+    </div><!-- /slide-scale -->
+  </div><!-- /slide-wrapper -->`;
+  }).join('\n');
+}
+
+/* ══════════════════════════════════════════
+   生成完整 index.html
+══════════════════════════════════════════ */
+function generateHTML() {
+  const month = document.getElementById('g-month').value.trim() || '4月';
+  const issueDate = document.getElementById('g-issue-date').value.trim() || '2026.04';
+  const issueTeam = document.getElementById('g-issue-team').value.trim() || 'DPUX';
+  const safeIssueDate = escapeHTML(issueDate);
+  const safeIssueTeam = escapeHTML(issueTeam);
+  const cover = escapeAttr(assets.cover);
+  const awardBg = escapeAttr(assets.awardBg);
+  const texture = escapeAttr(assets.texture);
+  const sticker = escapeAttr(assets.sticker);
+  const video = escapeAttr(assets.video);
+  const audio = escapeAttr(assets.audio);
+  // 总页数 = 1（封面）+ 每个奖项的实际页数（按 PAGE_SIZE 分页）
+  const totalSlides = 1 + awards.reduce((acc, a) => acc + Math.max(1, Math.ceil(a.awardees.length / PAGE_SIZE)), 0);
+
+  // 所有奖项屏幕
+  const awardSlides = awards.map(a => buildAwardSlideHTML(a, month)).join('\n');
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UED 月度领导力之星 · ${safeIssueDate}</title>
+  <link rel="preconnect" href="https://daxcene-cmd.github.io" crossorigin />
+  <link rel="preload" href="${cover}" as="image" />
+  <link rel="preload" href="${awardBg}" as="image" />
+  <link rel="preload" href="${texture}" as="image" />
+  <link rel="preload" href="${sticker}" as="image" />
+  <link rel="preload" href="${audio}" as="audio" />
+  <style>
+    /* ── Reset ── */
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { background: #000; width: 100%; height: 100%; overflow: hidden; font-family: 'PingFang SC', -apple-system, sans-serif; }
+
+    /* ── 轮播 ── */
+    #slider-track {
+      display: flex;
+      width: ${totalSlides * 100}vw;
+      height: 100vh;
+      transition: transform 0.6s cubic-bezier(0.77, 0, 0.175, 1);
+    }
+    .slide-wrapper {
+      width: 100vw; height: 100vh; flex-shrink: 0;
+      display: flex; justify-content: center; align-items: center;
+      overflow: hidden; position: relative; background: #000;
+    }
+    .slide-scale { width: 1920px; transform-origin: center center; }
+
+    /* ── 页面元素 ── */
+    .hexagon { clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%); }
+    .tick-line { display: inline-block; width: 2px; height: 20px; background: rgba(255,255,255,0.6); flex-shrink: 0; }
+    .hit-prev, .hit-next { position: fixed; top: 0; width: 40%; height: 100%; z-index: 50; cursor: pointer; }
+    .hit-prev { left: 0; }
+    .hit-next { right: 0; }
+
+    /* ── 控制按钮 ── */
+    #fullscreen-btn, #music-btn {
+      position: fixed; top: 20px; z-index: 100;
+      width: 48px; height: 48px; border-radius: 50%;
+      background: rgba(255,255,255,0.15); backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(255,255,255,0.35);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: background 0.25s;
+    }
+    #fullscreen-btn { right: 84px; }
+    #music-btn { right: 24px; }
+    #fullscreen-btn:hover, #music-btn:hover { background: rgba(255,255,255,0.25); }
+    #fullscreen-btn svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    #music-btn svg { width: 22px; height: 22px; fill: #fff; }
+    #music-btn svg line { stroke: #fff; }
+    #music-btn.muted #icon-on  { display: none; }
+    #music-btn.muted #icon-off { display: block; }
+    #music-btn:not(.muted) #icon-on  { display: block; }
+    #music-btn:not(.muted) #icon-off { display: none; }
+
+  <\/style>
+</head>
+<body>
+
+<audio id="bgm" src="${audio}" loop></audio>
+
+<button id="fullscreen-btn" title="进入全屏" aria-label="全屏开关">
+  <svg id="icon-expand" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+  <svg id="icon-compress" viewBox="0 0 24 24" style="display:none"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="10" y1="14" x2="3" y2="21"/><line x1="21" y1="3" x2="14" y2="10"/></svg>
+</button>
+
+<button id="music-btn" title="音乐开关" aria-label="音乐开关">
+  <svg id="icon-on" viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
+  <svg id="icon-off" viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/><line x1="2" y1="2" x2="22" y2="22" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>
+</button>
+
+<div class="hit-prev" id="hit-prev"></div>
+<div class="hit-next" id="hit-next"></div>
+
+<div id="slider-track">
+
+  <!-- ══════════════════════════════════════════════
+       第一屏：封面
+       ══════════════════════════════════════════════ -->
+  <div class="slide-wrapper">
+    <div class="slide-scale">
+      <div style="width:1920px;height:1080px;position:relative;background:#fff;overflow:hidden;">
+        <img style="width:1920px;height:1080px;left:0;top:0;position:absolute;object-fit:cover;" src="${cover}" alt="封面背景" loading="eager" fetchpriority="high"/>
+        <div style="position:absolute;bottom:72px;left:0;width:100%;display:flex;align-items:center;">
+          <div style="position:absolute;left:0;display:inline-flex;align-items:center;gap:1rem;">
+            ${Array(42).fill('<span class="tick-line"></span>').join('')}
+          </div>
+          <div style="width:100%;text-align:center;color:rgba(255,255,255,0.6);font-size:1.5rem;font-weight:400;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">UED月度领导力之星</div>
+          <div style="position:absolute;right:0;display:inline-flex;align-items:center;gap:1rem;">
+            ${Array(42).fill('<span class="tick-line"></span>').join('')}
+          </div>
+        </div>
+        <div style="width:1612px;height:926px;left:154px;top:0;position:absolute;background:#000;overflow:hidden;">
+          <div style="width:838px;height:926px;left:0;top:0;position:absolute;">
+            <img style="width:838px;height:926px;left:0;top:0;position:absolute;object-fit:cover;" src="${texture}" alt="左侧背景光效" loading="eager"/>
+            <div style="width:813px;height:384px;left:0;top:510px;position:absolute;background:linear-gradient(to bottom,rgba(0,0,0,0),#000);"></div>
+          </div>
+          <video style="width:816px;height:816px;left:795px;top:110px;position:absolute;object-fit:cover;" src="${video}" autoplay muted loop playsinline preload="auto"></video>
+          <div style="width:714px;left:99px;top:788px;position:absolute;color:#a3a3a3;font-size:1.25rem;font-weight:400;font-family:'PingFang SC',sans-serif;line-height:2.5rem;">颁奖地点｜蒲公英学院</div>
+          <div style="width:714px;left:99px;top:472px;position:absolute;display:inline-flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;gap:0.75rem;">
+            <div style="align-self:stretch;font-size:2.25rem;font-weight:600;font-family:'PingFang SC',sans-serif;background:linear-gradient(180deg,#FF6633 0%,#FF1414 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">获奖名单公布</div>
+            <div style="align-self:stretch;color:#a3a3a3;font-size:1.25rem;font-weight:400;font-family:'PingFang SC',sans-serif;line-height:2.5rem;">
+              为表彰团队内小伙伴们的优秀表现，我们结合团队文化树立了<br/>
+              体验创新之星、卓越效能之星、专业领航之星和AI创意之星进行月度评选<br/>
+              期待大家以这些小伙伴为方向，多多show出加分项<br/>
+              下期UED之星可能就是你
+            </div>
+          </div>
+          <div style="left:87px;top:243px;position:absolute;color:#fff;font-size:6rem;font-weight:600;font-family:'PingFang SC',sans-serif;">月度领导力之星</div>
+          <div style="left:99px;top:67px;position:absolute;display:inline-flex;justify-content:flex-start;align-items:flex-start;gap:1rem;">
+            <div style="color:#fff;font-size:152px;font-weight:500;font-family:'DIN Condensed','DINCond-Bold',Impact,sans-serif;letter-spacing:-2px;">${safeIssueDate}</div>
+            <div style="color:#fff;font-size:152px;font-weight:500;font-family:'DIN Condensed','DINCond-Bold',Impact,sans-serif;letter-spacing:-2px;">${safeIssueTeam}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+${awardSlides}
+
+</div><!-- /slider-track -->
+
+<script>
+  function applyScale() {
+    const scales = document.querySelectorAll('.slide-scale');
+    const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    scales.forEach(el => { el.style.transform = 'scale(' + s + ')'; el.parentElement.style.height = ''; });
+  }
+  window.addEventListener('resize', applyScale);
+  window.addEventListener('DOMContentLoaded', applyScale);
+
+  const TOTAL = ${totalSlides};
+  let current = 0;
+  const track = document.getElementById('slider-track');
+  function goTo(idx) { current = Math.max(0, Math.min(TOTAL - 1, idx)); track.style.transform = 'translateX(-' + (current * 100) + 'vw)'; }
+  document.getElementById('hit-prev').addEventListener('click', () => goTo(current - 1));
+  document.getElementById('hit-next').addEventListener('click', () => goTo(current + 1));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') goTo(current + 1);
+    if (e.key === 'ArrowLeft'  || e.key === 'ArrowUp')   goTo(current - 1);
+  });
+
+  const bgm = document.getElementById('bgm');
+  const musicBtn = document.getElementById('music-btn');
+  function tryPlay() { bgm.play().catch(() => { document.addEventListener('click', () => bgm.play(), { once: true }); }); }
+  window.addEventListener('DOMContentLoaded', tryPlay);
+  musicBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (bgm.paused) { bgm.play(); musicBtn.classList.remove('muted'); }
+    else { bgm.pause(); musicBtn.classList.add('muted'); }
+  });
+
+  const fullscreenBtn = document.getElementById('fullscreen-btn');
+  const iconExpand = document.getElementById('icon-expand');
+  const iconCompress = document.getElementById('icon-compress');
+  function isFullscreen() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function enterFullscreen() { const el = document.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen).call(el); }
+  function exitFullscreen() { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+  function updateFullscreenIcon() {
+    if (isFullscreen()) { iconExpand.style.display = 'none'; iconCompress.style.display = 'block'; }
+    else { iconExpand.style.display = 'block'; iconCompress.style.display = 'none'; }
+  }
+  fullscreenBtn.addEventListener('click', e => { e.stopPropagation(); isFullscreen() ? exitFullscreen() : enterFullscreen(); });
+  ['fullscreenchange','webkitfullscreenchange'].forEach(evt => document.addEventListener(evt, updateFullscreenIcon));
+<\/script>
+</body>
+</html>`;
+
+  // 触发下载
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `award_${safeFilenamePart(issueDate)}.html`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  // 提示
+  showToast(`${a.download} 已生成并下载到本地`);
+}
+
+/* ══════════════════════════════════════════
+   清除缓存 / 重新开始（每月换期时使用）
+══════════════════════════════════════════ */
+async function clearAndReset() {
+  if (!confirm('确定要清除所有缓存，重新开始填写吗？\n（当前填写的内容将全部清空）')) return;
+  clearTimeout(_saveTimer);
+  await _saveQueue.catch(() => {});
+  try { await clearConfigDB(); } catch (e) { console.warn('IndexedDB 清理失败：', e.message); }
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(ASSET_STORAGE_KEY);
+  } catch (e) {
+    console.warn('localStorage 清理失败：', e.message);
+  }
+  // 重置素材为默认地址
+  assets = { ...ASSET_DEFAULTS };
+  applyAllAssetInputs();
+  // 重置内存状态
+  awards = [];
+  awardIdCounter = 0;
+  awardeeIdCounter = 0;
+  // 清空 DOM
+  document.getElementById('awards-container').innerHTML = '';
+  // 填入新默认值
+  const defaults = getLastMonthDefaults();
+  document.getElementById('g-month').value = defaults.month;
+  document.getElementById('g-issue-date').value = defaults.issueDate;
+  document.getElementById('g-issue-team').value = defaults.issueTeam;
+  // 预填一个空奖项
+  addAward('专业领航之星', '#FF6633', '#FF1414');
+  showToast('已清除缓存，可以开始填写新一期内容');
+}
+
+/* ══════════════════════════════════════════
+   Toast 提示
+══════════════════════════════════════════ */
+function showToast(msg) {
+  const t = document.createElement('div');
+  t.textContent = msg;
+  t.style.cssText = 'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);background:#1a1a1a;color:#e5e5e5;padding:12px 20px;border-radius:8px;border:1px solid #333;font-size:14px;z-index:999;max-width:480px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,0.5);';
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+</script>
+</body>
+</html>
